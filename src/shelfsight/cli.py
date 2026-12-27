@@ -41,13 +41,12 @@ def detect(args: argparse.Namespace) -> None:
     for path in images:
         with Image.open(path) as opened:
             photo = opened.convert("RGB")
+        try:
+            image_id = resolve_image_id(path, args.input, ids)
+        except KeyError as problem:
+            raise SystemExit(problem.args[0]) from None
         found = detector.predict_source(photo) if args.whole else detector.predict_tiles(photo)
-        rows = [
-            prediction_from_detection(
-                resolve_image_id(path, args.input, ids), d.class_index + 1, d.xyxy, d.score, *photo.size
-            )
-            for d in found
-        ]
+        rows = [prediction_from_detection(image_id, d.class_index + 1, d.xyxy, d.score, *photo.size) for d in found]
         predictions += [r for r in rows if r is not None]
         gaps = find_gaps([d.xyxy for d in found], photo.height)
         print(f"{path.name}: {len(found)} products, {len(gaps)} gaps")
