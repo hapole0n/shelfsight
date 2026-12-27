@@ -55,22 +55,23 @@ def match(truth: Sequence[Truth], found: Sequence[Found], kind: int, low: float 
         j = np.ones_like(h)
         size = f.boxes[mine, 3] - f.boxes[mine, 1]
         outside = (size < low) | (size >= high)
+        # most detections touch one or two products, only those are compared
+        near: list[list[tuple[int, float]]] = [[] for _ in mine]
+        for i, r in zip(*np.nonzero(iou >= THRESHOLDS[0] - 1e-10), strict=True):
+            near[i].append((int(r), float(iou[i, r])))
+        j[:] = ~outside
         for k, threshold in enumerate(THRESHOLDS):
-            free = np.ones(len(real), bool)
-            for i in range(len(mine)):
+            free = [True] * len(real)
+            for i, candidates in enumerate(near):
                 best, value = -1, threshold - 1e-10
-                for r in range(len(real)):
-                    if not free[r]:
-                        continue
-                    if best >= 0 and not skip[best] and skip[r]:
+                for r, overlap in candidates:
+                    if best >= 0 and skip[r] and not skip[best]:
                         break
-                    if iou[i, r] >= value:
-                        best, value = r, iou[i, r]
+                    if free[r] and overlap >= value:
+                        best, value = r, overlap
                 if best >= 0:
                     free[best] = False
-                    h[k, i], j[k, i] = not skip[best], not skip[best]
-                else:
-                    j[k, i] = not outside[i]
+                    h[k, i] = j[k, i] = not skip[best]
         photo.append(np.full(len(mine), number))
         hit.append(h)
         judged.append(j)

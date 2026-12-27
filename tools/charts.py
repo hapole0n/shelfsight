@@ -1,6 +1,6 @@
 """Draws the charts of the README from results.json, and the sheet with the worst errors from the photos of the study.
 
-python tools/charts.py variants conditions errors
+python tools/charts.py variants sizes conditions errors
 """
 
 from __future__ import annotations
@@ -20,44 +20,60 @@ import shelf_icon  # noqa: E402, F401
 from wykres import CRUST, GRAY, NAVY, RED, TEAL, okno, plt  # noqa: E402
 
 from shelfsight.evaluation.ap import iou_matrix  # noqa: E402
+from shelfsight.net.detector import PRODUCT_HEIGHT  # noqa: E402
 from shelfsight.shelves import PRODUCTS, make_shelf  # noqa: E402
 from shelfsight.study import HEIGHT, MAIN, TEST_SEEDS, WIDTH, assign, found_of, truth_of  # noqa: E402
 
 ASSETS = ROOT / "docs" / "assets"
 FONT = str(ROOT / "tools" / "style" / "fonts" / "LiberationSans-Bold.ttf")
 NAMES = {
-    "colour": "colour only, no network",
-    "whole_256": "whole photo, reduced to 256 px",
-    "whole_768": "whole photo, reduced to 768 px",
-    "tiles_25_old": "tiles, joined as in May",
-    "tiles_25_new": "tiles, joined as now",
-    "whole_full": "whole photo at full size, one pass",
+    "colour": "colours only, no network",
+    "whole_256": "whole photo in one input of 256 px",
+    "tiles_full_new": "full size, tiles",
+    "whole_full": "full size, one pass",
+    "tiles_fit_old": "right size, tiles joined as in May",
+    "tiles_fit_new": "right size, tiles joined as now",
+    "whole_fit": "right size, one pass",
 }
 
 
 def variants(result: dict) -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.7), sharey=True, width_ratios=[1.25, 1])
+    fig, axes = plt.subplots(1, 2, figsize=(9.2, 4.1), sharey=True, width_ratios=[1.25, 1])
     y = np.arange(len(NAMES))[::-1]
     rows = [result["variants"][n] for n in NAMES]
-    colours = [GRAY, CRUST, CRUST, TEAL, NAVY, CRUST]
+    colours = [GRAY, CRUST, TEAL, TEAL, NAVY, NAVY, NAVY]
     for value, place, colour in zip(rows, y, colours, strict=True):
         low, high = value["map50_interval"]
         axes[0].barh(place, value["map50"], color=colour, height=0.62)
         axes[0].plot([low, high], [place, place], color="black", lw=1.4)
         axes[0].text(high + 0.015, place, f"{100 * value['map50']:.1f} %", va="center", fontsize=10)
-    axes[0].set(yticks=y, yticklabels=list(NAMES.values()), xlim=(0, 1.13), title="mAP at IoU 0.50, 95 % interval")
+    axes[0].set(yticks=y, yticklabels=list(NAMES.values()), xlim=(0, 1.2), xticks=np.arange(0, 1.1, 0.2))
+    axes[0].set_title("mAP at IoU 0.50, 95 % interval")
     for shift, size, colour in ((0.24, "small", RED), (0, "medium", TEAL), (-0.24, "large", NAVY)):
         name = {"small": "below 64 px", "medium": "64 to 112 px", "large": "112 px and more"}[size]
         axes[1].barh(y + shift, [r[f"map50_{size}"] for r in rows], height=0.22, color=colour, label=name)
     axes[1].set(xlim=(0, 1.0), title="the same, by height of the product")
-    axes[1].legend(
-        loc="lower center", bbox_to_anchor=(0.45, -0.34), ncols=3, frameon=False, fontsize=9, columnspacing=1
-    )
+    fig.legend(*axes[1].get_legend_handles_labels(), loc="outside lower right", ncols=3, frameon=False, fontsize=9)
     for a in axes:
         a.grid(axis="y", visible=False)
         a.xaxis.set_major_formatter(lambda v, _: f"{100 * v:.0f} %")
     status = [f"{result['photos']} drawn photos", f"{result['products']} products", "no real shop"]
     okno(fig, ASSETS / "variants.png", "tiles_or_not.csv", "chart", status=status)
+
+
+def sizes(result: dict) -> None:
+    rows = result["by_product_height"]
+    x = [int(h) for h in rows]
+    fig, ax = plt.subplots(figsize=(9.2, 3.2))
+    for key, name, colour in (("map50", "IoU 0.50", NAVY), ("map50_95", "IoU 0.50 to 0.95", TEAL)):
+        ax.plot(x, [r[key] for r in rows.values()], "s-", color=colour, label=name, ms=6)
+    ax.axvline(PRODUCT_HEIGHT, color=RED, lw=1.2, ls="--")
+    ax.text(PRODUCT_HEIGHT + 1.5, 0.05, f"{PRODUCT_HEIGHT:.0f} px, used from here on", color=RED, fontsize=10)
+    ax.set(xlabel="height of the usual product in the picture that the network gets, px", ylim=(0, 1.03), xticks=x)
+    ax.set_title("mAP by the size of the photo")
+    ax.yaxis.set_major_formatter(lambda v, _: f"{100 * v:.0f} %")
+    ax.legend(loc="center right")
+    okno(fig, ASSETS / "sizes.png", "right_size.csv", "chart", status=["6 other photos", "not part of the measurement"])
 
 
 def conditions(result: dict) -> None:
@@ -81,7 +97,13 @@ def conditions(result: dict) -> None:
     )
     ax.xaxis.set_major_formatter(lambda v, _: f"{100 * v:.0f} %")
     ax.grid(axis="y", visible=False)
-    okno(fig, ASSETS / "conditions.png", "what_is_missed.csv", "chart", status=["same photos", "tiles, joined as now"])
+    okno(
+        fig,
+        ASSETS / "conditions.png",
+        "what_is_missed.csv",
+        "chart",
+        status=["same photos", "right size, tiles, joined as now"],
+    )
 
 
 def errors(result: dict, folder: Path) -> None:
@@ -158,7 +180,7 @@ def errors(result: dict, folder: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("charts", nargs="*", default=["variants", "conditions", "errors"])
+    parser.add_argument("charts", nargs="*", default=["variants", "sizes", "conditions", "errors"])
     parser.add_argument("--folder", type=Path, default=ROOT / "runs" / "study")
     args = parser.parse_args()
     result = json.loads((ROOT / "results.json").read_text(encoding="utf-8"))
@@ -166,7 +188,7 @@ def main() -> None:
         if name == "errors":
             errors(result, args.folder)
         else:
-            {"variants": variants, "conditions": conditions}[name](result)
+            {"variants": variants, "conditions": conditions, "sizes": sizes}[name](result)
 
 
 if __name__ == "__main__":
