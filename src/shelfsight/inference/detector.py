@@ -88,8 +88,8 @@ class UltralyticsDetector:
             iou=self.settings.iou,
             max_det=self.settings.max_det,
             device=self.device,
-            half=self.use_half,
             verbose=False,
+            **({"half": True} if self.use_half else {}),
         )
         return self._detections_from_results(results)
 
