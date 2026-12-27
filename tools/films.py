@@ -27,8 +27,8 @@ from ostre import Ostry, zapisz  # noqa: E402
 from shelfsight.inference.detector import Detection  # noqa: E402
 from shelfsight.inference.ensemble import join_tiles, merge_same_class_detections  # noqa: E402
 from shelfsight.inference.gaps import find_gaps  # noqa: E402
-from shelfsight.inference.tiled_inference import TileSettings, predict_pieces  # noqa: E402
-from shelfsight.net.detector import WEIGHTS, TinyDetector  # noqa: E402
+from shelfsight.inference.tiled_inference import TileSettings, predict_joined, predict_pieces  # noqa: E402
+from shelfsight.net.detector import TILES, WEIGHTS, TinyDetector, reduce  # noqa: E402
 from shelfsight.shelves import ShelfOptions, make_shelf  # noqa: E402
 
 ASSETS = ROOT / "docs" / "assets"
@@ -98,8 +98,8 @@ def mp4(frames: list[np.ndarray], path: Path, ms: int) -> None:
 
 def banner(detector: TinyDetector, folder: Path | None, seed: int = 26) -> None:
     """A long rack rolls by. Behind the line in the window the boxes of the network appear, the counters go up."""
-    pw, ph, step, ms = 548, 176, 16, 80
-    length = step * 150
+    pw, ph, step, ms = 548, 176, 22, 100
+    length = step * 108
     # a front view with four boards, the film shows the two in the middle
     options = ShelfOptions(boards=(4, 4), turn=(0, 0), roll=0, gap=(0.13, 0.13), overlap=(0.12, 0.12), leaning=0.07)
     shelf = make_shelf(seed, length, 620, replace(options, light=(0.98, 0.98), blur=(0, 0), noise=(0, 0)))
@@ -116,8 +116,8 @@ def banner(detector: TinyDetector, folder: Path | None, seed: int = 26) -> None:
     wide = Image.new("RGB", (length + 2 * pw, 2 * ph))
     wide.paste(rack, (0, 0))
     wide.paste(rack.crop((0, 0, 2 * pw, 2 * ph)), (length, 0))
-    found = [f for f in detector.predict_tiles(wide) if f.score >= 0.3]
-    gaps = find_gaps([f.xyxy for f in found], None)
+    found = [f for f in detector.predict(wide) if f.score >= 0.3]
+    gaps = find_gaps([f.xyxy for f in found])
     line = round(2 * pw * 0.74)
     base = Ostry(840, 280)
     c = base.window(
@@ -181,7 +181,7 @@ def banner(detector: TinyDetector, folder: Path | None, seed: int = 26) -> None:
         s.text(c.x + 204, c.b - 23, "all boxes come from the network", "ui", o.SHADOW)
         s.taskbar([("shelf", "shelfsight"), ("camera", "shelf.avi")], "27.12.2026", active=1)
         frames.append(s.gotowa())
-    print("banner", len(frames), "frames,", zapisz(frames, ASSETS / "banner.webp", ms, 58), "bytes")
+    print("banner", len(frames), "frames,", zapisz(frames, ASSETS / "banner.webp", ms, 52), "bytes")
     if folder:
         mp4(frames, folder / "shelfsight_banner.mp4", ms)
 
@@ -190,7 +190,11 @@ def fit(image: Image.Image, scale: float) -> Image.Image:
     return image.resize((round(image.width * scale), round(image.height * scale)), Image.Resampling.LANCZOS)
 
 
-def tiles(detector: TinyDetector, folder: Path | None, seed: int = 9) -> None:
+def shrink(d: Detection, k: float) -> Detection:
+    return replace(d, xyxy=tuple(v * k for v in d.xyxy))
+
+
+def tiles(detector: TinyDetector, folder: Path | None, seed: int = 1) -> None:
     """One photo: looked at as a whole, cut into tiles, joined as in the first version and as now."""
     ms, pw, ph = 100, 604, 354
     shelf = make_shelf(seed, 1536, 1024)
@@ -198,11 +202,14 @@ def tiles(detector: TinyDetector, folder: Path | None, seed: int = 9) -> None:
     settings = TileSettings(256, 256, 0.25, 0.25)
     keep = 0.3
     small = [d for d in detector.predict_reduced(photo, 256) if d.score >= keep]
+    big = photo
+    photo = reduce(photo, detector.scale_for(photo))
+    small = [shrink(d, photo.width / big.width) for d in small]
     pieces = [(t, [d for d in found if d.score >= keep]) for t, found in predict_pieces(detector, photo, settings)]
     flat = [d for _, found in pieces for d in found]
     old, new = merge_same_class_detections(flat, 0.70), join_tiles(pieces)
     k = min((2 * pw - 24) / photo.width, (2 * ph - 24) / photo.height)
-    view = fit(photo, k)
+    view = fit(big, k * photo.width / big.width)
     left, top = pw - view.width // 2, ph - view.height // 2
     grey = (52, 56, 66)
     base = Ostry(840, 446)
@@ -213,13 +220,23 @@ def tiles(detector: TinyDetector, folder: Path | None, seed: int = 9) -> None:
         404,
         "tiles.avi",
         "tiles",
-        status=["Photo 1536 x 1024", "48 tiles of 256 x 256", "every box is an answer of the network"],
+        status=[
+            f"Photo {big.width} x {big.height}",
+            f"reduced to {photo.width} x {photo.height}",
+            "tiles of 256 x 256",
+            "every box is an answer of the network",
+        ],
     )
     picture = Box(c.x + 1, c.y + 1, pw, ph)
     x0 = picture.r + 14
     base.text(x0, c.y + 6, "One photo", "h2", NAVY)
     base.text(x0, c.y + 34, f"{wanted} products to find", "ui")
-    steps = ["1  the whole photo, made small", "2  48 tiles, one by one", "3  joined as in May", "4  joined as now"]
+    steps = [
+        "1  the photo in one input",
+        f"2  {len(pieces)} tiles, one by one",
+        "3  joined as in May",
+        "4  joined as now",
+    ]
     frames: list[np.ndarray] = []
 
     def show(image: Image.Image, active: int, numbers: list[int | None], times: int = 1) -> None:
@@ -258,21 +275,30 @@ def tiles(detector: TinyDetector, folder: Path | None, seed: int = 9) -> None:
     show(with_boxes(small), 0, [len(small), None, None, None], 14)
     order = list(range(len(pieces)))
     seen = 0
-    crops = [fit(photo.crop((t.left, t.top, t.right, t.bottom)), k) for t, _ in pieces]
+    z = big.width / photo.width
+    crops = [
+        big.crop((round(t.left * z), round(t.top * z), round(t.right * z), round(t.bottom * z))).resize(
+            (round(t.width * k), round(t.height * k)), Image.Resampling.LANCZOS
+        )
+        for t, _ in pieces
+    ]
     xs, ys = sorted({t.left for t, _ in pieces}), sorted({t.top for t, _ in pieces})
     side = crops[0].width
-    far = [
-        ((2 * pw - len(xs) * side * z) / (len(xs) + 1), (2 * ph - len(ys) * side * z) / (len(ys) + 1)) for z in (0.62,)
-    ][0]
+    small_tile = min(
+        (2 * pw - 12 * (len(xs) + 1)) / len(xs) / side, (2 * ph - 12 * (len(ys) + 1)) / len(ys) / side, 0.9
+    )
+    space_x = (2 * pw - len(xs) * side * small_tile) / (len(xs) + 1)
+    space_y = (2 * ph - len(ys) * side * small_tile) / (len(ys) + 1)
 
     def spread(part: float, done: int) -> Image.Image:
         """part 0: all tiles at their place, part 1: far apart and smaller."""
         im = Image.new("RGB", (2 * pw, 2 * ph), grey)
-        z = 1 - 0.38 * part
+        z = 1 - (1 - small_tile) * part
         for n, (tile, found) in enumerate(pieces):
             col, row = xs.index(tile.left), ys.index(tile.top)
             ax, ay = left + tile.left * k, top + tile.top * k
-            bx, by = far[0] + col * (side * 0.62 + far[0]), far[1] + row * (side * 0.62 + far[1])
+            bx = space_x + col * (side * small_tile + space_x)
+            by = space_y + row * (side * small_tile + space_y)
             x, y = ax + (bx - ax) * part, ay + (by - ay) * part
             t = crops[n] if z == 1 else fit(crops[n], z)
             if n >= done and part > 0.95:
@@ -288,9 +314,9 @@ def tiles(detector: TinyDetector, folder: Path | None, seed: int = 9) -> None:
 
     for part in (0.15, 0.4, 0.7, 0.9, 1.0):
         show(spread(part, 0), 1, [len(small), 0, None, None])
-    for n in range(2, len(order) + 1, 2):
+    for n in range(1, len(order) + 1):
         seen = sum(len(found) for _, found in pieces[:n])
-        show(spread(1.0, n), 1, [len(small), seen, None, None])
+        show(spread(1.0, n), 1, [len(small), seen, None, None], 3)
     show(spread(1.0, len(order)), 1, [len(small), len(flat), None, None], 5)
     for part in (0.9, 0.7, 0.4, 0.15):
         show(spread(part, len(order)), 1, [len(small), len(flat), None, None])
@@ -314,9 +340,11 @@ def tiles(detector: TinyDetector, folder: Path | None, seed: int = 9) -> None:
 def learning(detector: TinyDetector, folder: Path | None, seed: int = 12) -> None:
     """The same photo after every job of the training, `shelfsight train --out runs/net` keeps the weights of each."""
     snapshots = sorted((ROOT / "runs" / "net" / "snapshots").glob("*.npz"), key=lambda p: int(p.stem))
-    log = np.array(json.loads((WEIGHTS.with_name("training.json")).read_text(encoding="utf-8"))["log"])
+    known = json.loads((WEIGHTS.with_name("training.json")).read_text(encoding="utf-8"))
+    log, last = np.array(known["log"]), known["step"]
+    snapshots = [p for p in snapshots if int(p.stem) <= last - 30 or int(p.stem) == last]
     shelf = make_shelf(seed, 1024, 704, ShelfOptions(boards=(4, 4), light=(0.9, 1.0), blur=(0, 0.3)))
-    wanted = sum(i.visible >= 0.25 for i in shelf.items)
+    wanted, scale = sum(i.visible >= 0.25 for i in shelf.items), detector.scale_for(shelf.image)
     pw, ph = 512, 352
     base = Ostry(840, 424)
     c = base.window(8, 8, 526, 382, "same_photo.avi", "camera", active=False)
@@ -324,7 +352,8 @@ def learning(detector: TinyDetector, folder: Path | None, seed: int = 12) -> Non
     frames, times = [], []
     for path in snapshots:
         step = int(path.stem)
-        found = TinyDetector(path, threshold=0.3).predict_tiles(shelf.image)
+        early = TinyDetector(path, threshold=0.3)
+        found = early.on_smaller(shelf.image, scale, lambda small, early=early: predict_joined(early, small, TILES))
         view = shelf.image.copy()
         d = ImageDraw.Draw(view)
         for f in found:
@@ -339,11 +368,11 @@ def learning(detector: TinyDetector, folder: Path | None, seed: int = 12) -> Non
         plot = Box(b.x + 10, b.y + 92, b.w - 20, b.h - 112)
         s.text(plot.x, plot.y - 16, "error while learning", "small")
         s.scope_grid(plot)
-        known = log[log[:, 0] <= step + 10]
-        total, top = log[-1, 0], (log[:, 1] + log[:, 2]).max()
+        until = log[log[:, 0] <= step + 10]
+        total, top = last, (log[:, 1] + log[:, 2]).max()
         points = [
             (plot.x + 3 + (plot.w - 6) * t / total, plot.b - 4 - (plot.h - 8) * (a + z) / top)
-            for t, a, z in known.tolist()
+            for t, a, z in until.tolist()
         ]
         if len(points) > 1:
             s.d.line([(round(x), round(y)) for x, y in points], fill=o.GREEN, width=2)
