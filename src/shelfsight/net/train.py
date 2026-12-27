@@ -53,19 +53,25 @@ def batch(seed: int, photos: int):
 
 
 def train(folder: Path, seconds: float, steps: int, photos: int = 3, rate: float = 4e-3) -> dict:
-    """One job. The learning rate follows the number of the step, so the jobs together are one training."""
+    """One job. The learning rate follows the number of the step, so the jobs together are one training.
+
+    A later job may ask for another number of steps. The rate then follows the new plan, and `plan` in the state says
+    from which step on.
+    """
     torch.set_num_threads(1)
     torch.manual_seed(1)
     folder.mkdir(parents=True, exist_ok=True)
     checkpoint = folder / "checkpoint.pt"
     net = TinyNet(len(PRODUCTS))
     best = torch.optim.AdamW(net.parameters(), lr=rate, weight_decay=1e-3)
-    state = {"step": 0, "cpu_seconds": 0.0, "log": []}
+    state = {"step": 0, "cpu_seconds": 0.0, "log": [], "plan": []}
     if checkpoint.exists():
         saved = torch.load(checkpoint, weights_only=True)
         net.load_state_dict(saved["net"])
         best.load_state_dict(saved["optimiser"])
         state = saved["state"]
+    if not state["plan"] or state["plan"][-1][1] != steps:
+        state["plan"].append([state["step"], steps])
     net.train()
     begin, cpu, sums, before = time.monotonic(), time.process_time(), [], state["cpu_seconds"]
     while state["step"] < steps and time.monotonic() - begin < seconds:
