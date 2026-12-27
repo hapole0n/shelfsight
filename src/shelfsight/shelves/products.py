@@ -68,7 +68,7 @@ def master(index: int, variant: int) -> Image.Image:
     return out.resize((w // 2, MASTER_HEIGHT), Image.LANCZOS)
 
 
-@lru_cache(maxsize=6000)
+@lru_cache(maxsize=1500)
 def sprite(index: int, variant: int, height: int) -> Image.Image:
     source = master(index, variant)
     width = max(2, round(source.width * height / source.height))

@@ -28,13 +28,16 @@ def merge_same_class_detections(detections: list[Detection], iou_threshold: floa
     ordered = sorted(detections, key=lambda item: item.score, reverse=True)
     if not ordered:
         return []
-    iou = iou_matrix(_boxes(ordered), _boxes(ordered))
-    classes = np.array([d.class_index for d in ordered])
-    same = classes[:, None] == classes[None, :]
+    boxes, classes = _boxes(ordered), np.array([d.class_index for d in ordered])
     alive = np.ones(len(ordered), bool)
-    for i in range(len(ordered)):
-        if alive[i]:
-            alive[i + 1 :] &= ~(same[i, i + 1 :] & (iou[i, i + 1 :] >= iou_threshold) & (iou[i, i + 1 :] > 0))
+    for kind in np.unique(classes):  # row by row: a table of all pairs would need gigabytes for a large photo
+        rest = np.flatnonzero(classes == kind)
+        while len(rest):
+            first, rest = rest[0], rest[1:]
+            iou = iou_matrix(boxes[first][None], boxes[rest])[0]
+            covered = (iou >= iou_threshold) & (iou > 0)
+            alive[rest[covered]] = False
+            rest = rest[~covered]
     return [d for d, keep in zip(ordered, alive, strict=True) if keep]
 
 
@@ -75,7 +78,8 @@ def join_tiles(
             box = (*(float(v) for v in b[:, :2].min(0)), *(float(v) for v in b[:, 2:].max(0)))
             cut.append(replace(max(members, key=lambda d: d.score), xyxy=box))
     if whole and cut:
-        inside = _intersection(_boxes(cut), _boxes(whole)).max(1) / np.maximum(_area(_boxes(cut)), 1e-9)
+        big, parts = _boxes(whole), _boxes(cut)
+        inside = [_intersection(part[None], big).max() / max(_area(part[None])[0], 1e-9) for part in parts]
         cut = [d for d, share in zip(cut, inside, strict=True) if share < covered]
     return merge_same_class_detections([*whole, *cut], agree)
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import tracemalloc
+
 import numpy as np
 import pytest
 
@@ -100,3 +102,16 @@ def test_border_of_the_photo_does_not_cut() -> None:
 
     shelf = make_shelf(1, 256, 256)
     assert not predict_joined(Everything(), shelf.image, TileSettings(256, 256, 0.0, 0.0))[0].cut
+
+
+def test_thirty_thousand_boxes_need_little_memory() -> None:
+    """A table of all pairs took 14 GB here and the process was killed."""
+    rng = np.random.default_rng(1)
+    corners = rng.uniform(0, 1500, (30_000, 2))
+    many = [Detection((x, y, x + 60, y + 90), 0.1 + k / 1e5, k % 8) for k, (x, y) in enumerate(corners.tolist())]
+    tracemalloc.start()
+    kept = merge_same_class_detections(many, 0.5)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert 100 < len(kept) < len(many)
+    assert peak < 50e6

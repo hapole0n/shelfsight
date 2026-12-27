@@ -20,7 +20,7 @@ TILES = TileSettings(slice_width=256, slice_height=256, overlap_width_ratio=0.25
 
 
 class TinyDetector:
-    def __init__(self, weights: Path = WEIGHTS, threshold: float = 0.05, limit: int = 1000) -> None:
+    def __init__(self, weights: Path = WEIGHTS, threshold: float = 0.05, limit: int = 800) -> None:
         self.net = load_weights(Path(weights))
         self.threshold, self.limit = threshold, limit
 
