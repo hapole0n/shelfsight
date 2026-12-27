@@ -56,6 +56,7 @@ select = ["E", "F", "W", "I", "B", "UP", "N", "C4", "PT", "SIM"]
 "src/shelfsight/{data,training,utils}/*" = ["E501", "SIM"]
 "src/shelfsight/inference/image_ids.py" = ["E501", "SIM"]
 "scripts/*" = ["E501"]
+"notebooks/*" = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
