@@ -250,7 +250,8 @@ def tiles(detector: TinyDetector, folder: Path | None, seed: int = 9) -> None:
     def with_boxes(found: list[Detection], names: bool = False) -> Image.Image:
         im, d = canvas()
         for f in found:
-            frame(d, place(f), (255, 110, 0) if f.cut else (60, 255, 90) if not names else COLOUR[f.class_name], 3)
+            colour = COLOUR[f.class_name] if names else (255, 110, 0) if f.cut else (60, 255, 90)
+            frame(d, place(f), colour, 3)
         return im
 
     im, _ = canvas()

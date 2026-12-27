@@ -5,29 +5,13 @@ import tracemalloc
 import numpy as np
 import pytest
 
+from shelfsight.evaluation.perfect import perfect_pieces
 from shelfsight.inference.detector import Detection, InferenceSettings, UltralyticsDetector
 from shelfsight.inference.ensemble import iou_matrix, join_tiles, merge_same_class_detections
-from shelfsight.inference.tiled_inference import TileSettings, generate_tiles, offset_detection_to_image, predict_joined
+from shelfsight.inference.tiled_inference import TileSettings, generate_tiles, predict_joined
 from shelfsight.shelves import ShelfOptions, make_shelf
 
 WIDTH, HEIGHT = 1024, 768
-
-
-def perfect_pieces(boxes, classes, settings, width=WIDTH, height=HEIGHT):
-    """What a detector without mistakes says about every tile: each box cut at the border of the tile."""
-    pieces = []
-    for number, tile in enumerate(generate_tiles(width, height, settings)):
-        view = np.array([tile.left, tile.top, tile.right, tile.bottom], float)
-        found = []
-        for k, (box, kind) in enumerate(zip(boxes, classes, strict=True)):
-            low, high = np.maximum(box[:2], view[:2]), np.minimum(box[2:], view[2:])
-            if (high - low).min() < 5 or (high - low).prod() < 0.05 * (box[2:] - box[:2]).prod():
-                continue
-            own = (*(low - view[:2]), *(high - view[:2]))
-            score = 0.5 + ((number * 7 + k) % 40) / 100
-            found.append(offset_detection_to_image(Detection(own, score, int(kind)), tile, width, height))
-        pieces.append((tile, found))
-    return pieces
 
 
 @pytest.mark.parametrize("overlap", [0.25, 0.5])
@@ -36,7 +20,7 @@ def test_joining_gives_back_exactly_the_products(seed, overlap) -> None:
     shelf = make_shelf(seed, WIDTH, HEIGHT, ShelfOptions(boards=(3, 6), overlap=(0.0, 0.2)))
     boxes = np.array([i.box for i in shelf.items])
     classes = np.array([i.category for i in shelf.items])
-    pieces = perfect_pieces(boxes, classes, TileSettings(256, 256, overlap, overlap))
+    pieces = perfect_pieces(boxes, classes, TileSettings(256, 256, overlap, overlap), WIDTH, HEIGHT)
 
     joined = join_tiles(pieces)
     iou = iou_matrix(np.array([d.xyxy for d in joined]), boxes)

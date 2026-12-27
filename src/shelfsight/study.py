@@ -16,6 +16,7 @@ import numpy as np
 
 from shelfsight.baseline import ColourBaseline
 from shelfsight.evaluation.ap import Found, Truth, average_precision, interval, match, resamples, summary
+from shelfsight.evaluation.perfect import perfect_pieces
 from shelfsight.inference.detector import Detection
 from shelfsight.inference.ensemble import iou_matrix, join_tiles, merge_same_class_detections
 from shelfsight.inference.gaps import find_gaps
@@ -235,6 +236,19 @@ def _same_gap(a: tuple, b: tuple) -> bool:
     return wide > 0.5 * (max(a[2], b[2]) - min(a[0], b[0])) and high > 0.5 * min(a[3] - a[1], b[3] - b[1])
 
 
+def joining_alone(shelves: list[Shelf], overlap: float = 0.25) -> dict:
+    """How many boxes are left when every tile gives perfect answers. Only the joining can make mistakes here."""
+    products = pieces_count = old = new = 0
+    for shelf in shelves:
+        boxes, classes = np.array([i.box for i in shelf.items]), np.array([i.category for i in shelf.items])
+        pieces = perfect_pieces(boxes, classes, tile_settings(overlap), WIDTH, HEIGHT)
+        flat = [d for _, found in pieces for d in found]
+        products, pieces_count = products + len(boxes), pieces_count + len(flat)
+        old += len(merge_same_class_detections(flat, 0.70))
+        new += len(join_tiles(pieces))
+    return {"products": products, "boxes_in_tiles": pieces_count, "joined_as_before": old, "joined_now": new}
+
+
 def evaluate(folder: Path) -> dict:
     rows = {s: json.loads((folder / f"{s:06d}.json").read_text(encoding="utf-8")) for s in (*TUNE_SEEDS, *TEST_SEEDS)}
     tune, shelves = ([make_shelf(s, WIDTH, HEIGHT) for s in seeds] for seeds in (TUNE_SEEDS, TEST_SEEDS))
@@ -286,5 +300,6 @@ def evaluate(folder: Path) -> dict:
         "boxes": kinds,
         "confused": confused,
         "gaps": gap_score(shelves, [[tuple(b[:4]) for b in r if b[4] >= threshold] for r in mine]),
+        "joining_alone": joining_alone(shelves),
         "gaps_from_true_boxes": gap_score(shelves, [[i.box for i in s.items] for s in shelves]),
     }
