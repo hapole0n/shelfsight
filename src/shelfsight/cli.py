@@ -45,7 +45,7 @@ def detect(args: argparse.Namespace) -> None:
             image_id = resolve_image_id(path, args.input, ids)
         except KeyError as problem:
             raise SystemExit(problem.args[0]) from None
-        found = detector.predict_source(photo) if args.whole else detector.predict_tiles(photo)
+        found = detector.predict_tiles(photo) if args.full_size else detector.predict(photo)
         rows = [prediction_from_detection(image_id, d.class_index + 1, d.xyxy, d.score, *photo.size) for d in found]
         predictions += [r for r in rows if r is not None]
         gaps = find_gaps([d.xyxy for d in found], photo.height)
@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--output", type=Path, required=True, help="predictions in COCO format")
     p.add_argument("--weights", type=Path)
     p.add_argument("--threshold", type=float, default=0.3)
-    p.add_argument("--whole", action="store_true", help="no tiles, the whole photo in one pass")
+    p.add_argument("--full-size", action="store_true", help="do not reduce the photo first, more tiles")
     p.add_argument("--draw", type=Path, help="folder for photos with boxes")
     p.set_defaults(run=detect)
 

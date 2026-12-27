@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -15,12 +17,13 @@ from shelfsight.net.model import decode
 from shelfsight.net.train import load_weights
 from shelfsight.shelves import PRODUCTS
 
+PRODUCT_HEIGHT = 32.0  # pixels: the network works best near this size, see `sweep` in study.py
 WEIGHTS = Path(__file__).with_name("tiny.npz")
 TILES = TileSettings(slice_width=256, slice_height=256, overlap_width_ratio=0.25, overlap_height_ratio=0.25)
 
 
 class TinyDetector:
-    def __init__(self, weights: Path = WEIGHTS, threshold: float = 0.05, limit: int = 800) -> None:
+    def __init__(self, weights: Path = WEIGHTS, threshold: float = 0.1, limit: int = 800) -> None:
         self.net = load_weights(Path(weights))
         self.threshold, self.limit = threshold, limit
 
@@ -44,18 +47,33 @@ class TinyDetector:
 
     def predict_reduced(self, image: Image.Image, longest: int) -> list[Detection]:
         """The whole photo at once, first made smaller, as a detector with a fixed input does it."""
-        k = longest / max(image.size)
-        small = image.resize(
-            (round(image.width * k), round(image.height * k)),
-            Image.Resampling.BOX if k < 0.5 else Image.Resampling.HAMMING,
-        )
-        sx, sy = image.width / small.width, image.height / small.height
-        return [
-            Detection(
-                (d.xyxy[0] * sx, d.xyxy[1] * sy, d.xyxy[2] * sx, d.xyxy[3] * sy), d.score, d.class_index, d.class_name
-            )
-            for d in self.predict_source(small)
-        ]
+        return self.on_smaller(image, longest / max(image.size), self.predict_source)
 
     def predict_tiles(self, image: Image.Image, settings: TileSettings = TILES) -> list[Detection]:
+        """Tiles of the photo at its full size."""
         return predict_joined(self, image, settings)
+
+    def predict(self, image: Image.Image, settings: TileSettings = TILES) -> list[Detection]:
+        """The usual way: the photo is reduced until its products have the height that the network likes, then tiles."""
+        return self.on_smaller(image, self.scale_for(image), lambda small: predict_joined(self, small, settings))
+
+    def scale_for(self, image: Image.Image, wanted: float = PRODUCT_HEIGHT) -> float:
+        """A quick look at small copies of the photo gives the usual height of a product. Photos are never enlarged."""
+        for longest in (384, 768):
+            heights = [d.xyxy[3] - d.xyxy[1] for d in self.predict_reduced(image, longest) if d.score >= 0.3]
+            if len(heights) >= 8:
+                return float(np.clip(wanted / np.median(heights), 256 / max(image.size), 1.0))
+        return 1.0
+
+    @staticmethod
+    def on_smaller(image: Image.Image, scale: float, look: Callable[[Image.Image], list[Detection]]) -> list[Detection]:
+        if scale >= 1:
+            return look(image)
+        small = reduce(image, scale)
+        sx, sy = image.width / small.width, image.height / small.height
+        return [replace(d, xyxy=(d.xyxy[0] * sx, d.xyxy[1] * sy, d.xyxy[2] * sx, d.xyxy[3] * sy)) for d in look(small)]
+
+
+def reduce(image: Image.Image, scale: float) -> Image.Image:
+    size = (round(image.width * scale), round(image.height * scale))
+    return image.resize(size, Image.Resampling.BOX if scale < 0.5 else Image.Resampling.HAMMING)

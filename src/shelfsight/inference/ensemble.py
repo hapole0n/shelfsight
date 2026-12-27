@@ -7,6 +7,8 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 from shelfsight.inference.detector import Detection
 
@@ -56,27 +58,29 @@ def join_tiles(
     boxes = _boxes([d for _, d in found])
     views = np.array([[t.left, t.top, t.right, t.bottom] for t, _ in found], float)
     classes = np.array([d.class_index for _, d in found])
-    group = np.arange(len(found))
-    for i in range(len(found) - 1):
-        others = np.arange(i + 1, len(found))
-        others = others[(classes[others] == classes[i]) & (views[others] != views[i]).any(1)]
-        if not len(others):
-            continue
-        common = _cut(views[others], views[i])
-        same = _iou_pairs(_cut(boxes[others], common), _cut(np.broadcast_to(boxes[i], common.shape), common)) >= agree
-        for j in others[same]:
-            group[group == group[j]] = group[i]
+    pairs = [np.empty((0, 2), int)]
+    for kind in np.unique(classes):
+        mine = np.flatnonzero(classes == kind)
+        for start in range(0, len(mine), 256):
+            rows = mine[start : start + 256]
+            same = _agreement(boxes[rows], views[rows], boxes[mine], views[mine]) >= agree
+            i, j = np.nonzero(same)
+            pairs.append(np.column_stack([rows[i], mine[j]]))
+    first, second = np.concatenate(pairs).T
+    links = coo_matrix((np.ones(len(first)), (first, second)), shape=(len(found), len(found)))
+    count, group = connected_components(links, directed=False)
+    groups: list[list[Detection]] = [[] for _ in range(count)]
+    for number, (_, d) in zip(group, found, strict=True):
+        groups[number].append(d)
 
     whole, cut = [], []
-    for g in np.unique(group):
-        members = [found[k][1] for k in np.flatnonzero(group == g)]
+    for members in groups:
         complete = [d for d in members if not d.cut]
         if complete:
             whole.append(max(complete, key=lambda d: d.score))
         else:
-            b = _boxes(members)
-            box = (*(float(v) for v in b[:, :2].min(0)), *(float(v) for v in b[:, 2:].max(0)))
-            cut.append(replace(max(members, key=lambda d: d.score), xyxy=box))
+            x1, y1, x2, y2 = zip(*(d.xyxy for d in members), strict=True)
+            cut.append(replace(max(members, key=lambda d: d.score), xyxy=(min(x1), min(y1), max(x2), max(y2))))
     if whole and cut:
         big, parts = _boxes(whole), _boxes(cut)
         inside = [_intersection(part[None], big).max() / max(_area(part[None])[0], 1e-9) for part in parts]
@@ -98,14 +102,14 @@ def _intersection(first: np.ndarray, second: np.ndarray) -> np.ndarray:
     return np.clip(high - low, 0, None).prod(2)
 
 
-def _cut(boxes: np.ndarray, view: np.ndarray) -> np.ndarray:
-    """Every box cut at its view, an empty box where they do not meet."""
-    low, high = np.maximum(boxes[:, :2], view[..., :2]), np.minimum(boxes[:, 2:], view[..., 2:])
-    return np.concatenate([low, np.maximum(high, low)], 1)
-
-
-def _iou_pairs(first: np.ndarray, second: np.ndarray) -> np.ndarray:
-    meet = _cut(first, second)
-    both = _area(meet)
-    total = _area(first) + _area(second) - both
-    return np.divide(both, total, out=np.zeros_like(both), where=total > 0)
+def _agreement(first: np.ndarray, first_view: np.ndarray, second: np.ndarray, second_view: np.ndarray) -> np.ndarray:
+    """Intersection over union of every pair inside the part that both tiles see. Zero for two boxes of one tile."""
+    a, u, b, v = first[:, None], first_view[:, None], second[None], second_view[None]
+    low, high = np.maximum(u[..., :2], v[..., :2]), np.minimum(u[..., 2:], v[..., 2:])
+    a_low, a_high = np.maximum(a[..., :2], low), np.minimum(a[..., 2:], high)
+    b_low, b_high = np.maximum(b[..., :2], low), np.minimum(b[..., 2:], high)
+    both = np.clip(np.minimum(a_high, b_high) - np.maximum(a_low, b_low), 0, None).prod(-1)
+    total = np.clip(a_high - a_low, 0, None).prod(-1) + np.clip(b_high - b_low, 0, None).prod(-1) - both
+    result = np.divide(both, total, out=np.zeros_like(both), where=total > 0)
+    result[(first_view[:, None] == second_view[None]).all(-1)] = 0
+    return result

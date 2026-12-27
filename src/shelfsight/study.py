@@ -1,4 +1,5 @@
-"""Every number of the README: one network with and without tiles, two ways of joining, a baseline without a network.
+"""Every number of the README: one network with and without tiles, at two sizes of the photo, two ways of joining,
+a baseline without a network.
 
 The photos are drawn from seeds that the training never uses. The work can be stopped: every finished photo is a file.
 """
@@ -26,9 +27,9 @@ from shelfsight.net.targets import SEEN
 from shelfsight.shelves import PRODUCTS, Shelf, make_shelf
 
 WIDTH, HEIGHT = 1536, 1024
-TEST_SEEDS, TUNE_SEEDS = range(1, 41), range(101, 109)
-OVERLAPS = (0.0, 0.25, 0.5)
-MAIN = "tiles_25_new"
+TEST_SEEDS, TUNE_SEEDS, SIZE_SEEDS = range(1, 41), range(101, 109), range(111, 117)
+PRODUCT_HEIGHTS = (12, 16, 24, 32, 40, 48, 64, 80, 100)
+MAIN = "tiles_fit_new"
 SIZES = {"small": (0.0, 64.0), "medium": (64.0, 112.0), "large": (112.0, 1e9)}
 ROUNDS = 1000
 
@@ -41,28 +42,54 @@ def look(shelf: Shelf, detector: TinyDetector, colour: ColourBaseline) -> dict:
     """All variants on one photo: rows of x1, y1, x2, y2, score, class, and the processor time."""
     out: dict = {"found": {}, "seconds": {}}
 
-    def run(name: str, action: Callable[[], list[Detection]]) -> None:
+    def run(name: str, action: Callable[[], list[Detection]], before: float = 0.0) -> None:
         begin = time.process_time()
         found = action()
-        out["seconds"][name] = round(time.process_time() - begin, 4)
-        out["found"][name] = [[*(round(v, 1) for v in d.xyxy), round(d.score, 4), d.class_index] for d in found]
+        out["seconds"][name] = round(before + time.process_time() - begin, 4)
+        out["found"][name] = as_rows(found)
 
     photo = shelf.image
-    run("whole_256", lambda: detector.predict_reduced(photo, 256))
-    run("whole_768", lambda: detector.predict_reduced(photo, 768))
-    run("whole_full", lambda: detector.predict_source(photo))
     run("colour", lambda: colour.predict_source(photo))
-    for overlap in OVERLAPS:
-        begin = time.process_time()
-        pieces = predict_pieces(detector, photo, tile_settings(overlap))
-        spent = time.process_time() - begin
-        flat = [d for _, detections in pieces for d in detections]
-        name = f"tiles_{round(overlap * 100)}"
-        run(f"{name}_old", partial(merge_same_class_detections, flat, 0.70))
-        run(f"{name}_new", partial(join_tiles, pieces))
-        for way in ("old", "new"):
-            out["seconds"][f"{name}_{way}"] += round(spent, 4)
+    run("whole_256", lambda: detector.predict_reduced(photo, 256))
+    begin = time.process_time()
+    scale = detector.scale_for(photo)
+    choosing = time.process_time() - begin
+    out["scale"] = scale
+    for size, k, first in (("full", 1.0, 0.0), ("fit", scale, choosing)):
+        run(f"whole_{size}", partial(detector.on_smaller, photo, k, detector.predict_source), first)
+        for overlap in (0.25,) if size == "full" else (0.25, 0.0, 0.5):
+            name = f"tiles_{size}" + ("" if overlap == 0.25 else f"_{round(100 * overlap)}")
+            kept: list = []
+
+            def cut(small, settings, kept) -> list[Detection]:
+                kept[:] = predict_pieces(detector, small, settings)
+                return []
+
+            begin = time.process_time()
+            detector.on_smaller(photo, k, partial(cut, settings=tile_settings(overlap), kept=kept))
+            spent = first + time.process_time() - begin
+            flat = [d for _, found in kept for d in found]
+            out.setdefault("tiles", {})[name] = len(kept)
+            if overlap == 0.25:
+                old = partial(merge_same_class_detections, flat, 0.70)
+                run(f"{name}_old", partial(detector.on_smaller, photo, k, lambda _, old=old: old()), spent)
+            new = partial(join_tiles, kept)
+            run(f"{name}_new", partial(detector.on_smaller, photo, k, lambda _, new=new: new()), spent)
     return out
+
+
+def as_rows(found: list[Detection]) -> list[list]:
+    return [[*(round(v, 1) for v in d.xyxy), round(d.score, 4), d.class_index] for d in found]
+
+
+def look_at_sizes(shelf: Shelf, detector: TinyDetector) -> dict:
+    """One pass over the photo, reduced so that its usual product gets a certain height."""
+    usual = float(np.median([_height(i) for i in shelf.items if i.visible > 0.6]))
+    found = {}
+    for wanted in PRODUCT_HEIGHTS:
+        rows = detector.on_smaller(shelf.image, min(1.0, wanted / usual), detector.predict_source)
+        found[str(wanted)] = as_rows(rows)
+    return {"found": found}
 
 
 def collect(folder: Path, seconds: float, detector: TinyDetector, part: int = 0, parts: int = 1) -> tuple[int, int]:
@@ -70,15 +97,19 @@ def collect(folder: Path, seconds: float, detector: TinyDetector, part: int = 0,
     Parts can run side by side."""
     folder.mkdir(parents=True, exist_ok=True)
     begin, colour = time.monotonic(), None
-    seeds = [*TUNE_SEEDS, *TEST_SEEDS]
+    seeds = [*TUNE_SEEDS, *SIZE_SEEDS, *TEST_SEEDS]
     for seed in seeds[part::parts]:
         path = folder / f"{seed:06d}.json"
         if path.exists():
             continue
         if time.monotonic() - begin > seconds:
             break
-        colour = colour or ColourBaseline.learn()
-        rows = look(make_shelf(seed, WIDTH, HEIGHT), detector, colour)
+        shelf = make_shelf(seed, WIDTH, HEIGHT)
+        if seed in SIZE_SEEDS:
+            rows = look_at_sizes(shelf, detector)
+        else:
+            colour = colour or ColourBaseline.learn()
+            rows = look(shelf, detector, colour)
         path.write_text(json.dumps(rows), encoding="utf-8")
     return sum((folder / f"{s:06d}.json").exists() for s in seeds), len(seeds)
 
@@ -249,6 +280,18 @@ def joining_alone(shelves: list[Shelf], overlap: float = 0.25) -> dict:
     return {"products": products, "boxes_in_tiles": pieces_count, "joined_as_before": old, "joined_now": new}
 
 
+def sweep(folder: Path) -> dict:
+    """mAP on six other photos by the height of the usual product. PRODUCT_HEIGHT in detector.py comes from here."""
+    truths = [truth_of(make_shelf(s, WIDTH, HEIGHT)) for s in SIZE_SEEDS]
+    rows = [json.loads((folder / f"{s:06d}.json").read_text(encoding="utf-8"))["found"] for s in SIZE_SEEDS]
+    out = {}
+    for wanted in PRODUCT_HEIGHTS:
+        found = [found_of(r[str(wanted)]) for r in rows]
+        map50, map5095 = summary([match(truths, found, k) for k in range(len(PRODUCTS))])
+        out[str(wanted)] = {"map50": round(map50, 4), "map50_95": round(map5095, 4)}
+    return out
+
+
 def evaluate(folder: Path) -> dict:
     rows = {s: json.loads((folder / f"{s:06d}.json").read_text(encoding="utf-8")) for s in (*TUNE_SEEDS, *TEST_SEEDS)}
     tune, shelves = ([make_shelf(s, WIDTH, HEIGHT) for s in seeds] for seeds in (TUNE_SEEDS, TEST_SEEDS))
@@ -300,6 +343,12 @@ def evaluate(folder: Path) -> dict:
         "boxes": kinds,
         "confused": confused,
         "gaps": gap_score(shelves, [[tuple(b[:4]) for b in r if b[4] >= threshold] for r in mine]),
+        "tiles_per_photo": {
+            name: round(float(np.mean([rows[s]["tiles"][name] for s in TEST_SEEDS])), 1)
+            for name in rows[TEST_SEEDS[0]]["tiles"]
+        },
+        "reduced_to": round(float(np.median([rows[s]["scale"] for s in TEST_SEEDS])), 3),
+        "by_product_height": sweep(folder),
         "joining_alone": joining_alone(shelves),
         "gaps_from_true_boxes": gap_score(shelves, [[i.box for i in s.items] for s in shelves]),
     }

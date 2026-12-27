@@ -32,10 +32,12 @@ def test_make_detect_check(tmp_path, capsys) -> None:
 
 
 def test_the_stored_weights_find_products_on_a_new_photo() -> None:
-    shelf = make_shelf(502, 768, 512, ShelfOptions(boards=(4, 5), light=(0.8, 1.0), blur=(0, 0.5)))
+    shelf = make_shelf(502, 1536, 1024, ShelfOptions(boards=(4, 5), light=(0.8, 1.0), blur=(0, 0.5)))
     detector = TinyDetector(threshold=0.3)
-    assert found_share(detector.predict_tiles(shelf.image), shelf.items) > 0.8
-    assert found_share(detector.predict_source(shelf.image), shelf.items) > 0.8
+    assert 0.17 <= detector.scale_for(shelf.image) < 0.5  # products of about 180 px become about 32 px high
+    good = found_share(detector.predict(shelf.image), shelf.items)
+    assert good > 0.85
+    assert found_share(detector.predict_tiles(shelf.image), shelf.items) < good
 
 
 def test_the_colour_baseline_finds_something_and_less_than_the_network() -> None:
