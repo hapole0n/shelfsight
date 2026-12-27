@@ -100,12 +100,11 @@ def banner(detector: TinyDetector, folder: Path | None, seed: int = 26) -> None:
     """A long rack rolls by. Behind the line in the window the boxes of the network appear, the counters go up."""
     pw, ph, step, ms = 548, 176, 16, 80
     length = step * 150
-    # two boards of a front view: a taller picture is drawn and cut below the second board
-    options = ShelfOptions(boards=(3, 3), turn=(0, 0), roll=0, gap=(0.13, 0.13), overlap=(0.12, 0.12), leaning=0.07)
-    options = replace(options, light=(1.06, 1.06), blur=(0, 0), noise=(0, 0))
-    shelf = make_shelf(seed, length, 460, options)
-    floor = np.median([i.box[3] for i in shelf.items if i.board == 2])
-    top = round(min(460, floor + 24)) - 2 * ph
+    # a front view with four boards, the film shows the two in the middle
+    options = ShelfOptions(boards=(4, 4), turn=(0, 0), roll=0, gap=(0.13, 0.13), overlap=(0.12, 0.12), leaning=0.07)
+    shelf = make_shelf(seed, length, 620, replace(options, light=(0.98, 0.98), blur=(0, 0), noise=(0, 0)))
+    floor = max(i.box[3] for i in shelf.items if i.board == 2 and not i.angle)
+    top = round(floor) + 24 - 2 * ph
     rack = shelf.image.crop((0, top, length, top + 2 * ph))
     d = ImageDraw.Draw(rack)
     d.rectangle(
@@ -313,8 +312,8 @@ def tiles(detector: TinyDetector, folder: Path | None, seed: int = 9) -> None:
 
 
 def learning(detector: TinyDetector, folder: Path | None, seed: int = 12) -> None:
-    """The same photo after every job of the training. snapshots/STEP.npz are the weights after so many steps."""
-    snapshots = sorted((ROOT / "runs" / "snapshots").glob("*.npz"), key=lambda p: int(p.stem))
+    """The same photo after every job of the training, `shelfsight train --out runs/net` keeps the weights of each."""
+    snapshots = sorted((ROOT / "runs" / "net" / "snapshots").glob("*.npz"), key=lambda p: int(p.stem))
     log = np.array(json.loads((WEIGHTS.with_name("training.json")).read_text(encoding="utf-8"))["log"])
     shelf = make_shelf(seed, 1024, 704, ShelfOptions(boards=(4, 4), light=(0.9, 1.0), blur=(0, 0.3)))
     wanted = sum(i.visible >= 0.25 for i in shelf.items)

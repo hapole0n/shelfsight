@@ -95,6 +95,7 @@ def train(folder: Path, seconds: float, steps: int, photos: int = 3, rate: float
             print(state["log"][-1], f"{state['cpu_seconds']:.0f} s", flush=True)
     torch.save({"net": net.state_dict(), "optimiser": best.state_dict(), "state": state}, checkpoint)
     save_weights(net, folder / "tiny.npz")
+    save_weights(net, folder / "snapshots" / f"{state['step']}.npz")
     summary = {"parameters": parameters(net), "tiles": state["step"] * photos * PER_PHOTO, "side": SIDE, **state}
     (folder / "training.json").write_text(json.dumps(summary) + "\n", encoding="utf-8")
     return summary
@@ -102,6 +103,7 @@ def train(folder: Path, seconds: float, steps: int, photos: int = 3, rate: float
 
 def save_weights(net: TinyNet, path: Path) -> None:
     """Half precision in a plain numpy archive: small, and nothing in it can be executed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     arrays = {
         k: v.numpy().astype(np.float16) if v.is_floating_point() else v.numpy() for k, v in net.state_dict().items()
     }
