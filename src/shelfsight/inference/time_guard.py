@@ -11,7 +11,7 @@ class TimeGuard:
     started_at: float = field(default_factory=time.monotonic)
 
     @classmethod
-    def from_env(cls, total_budget_seconds: float) -> "TimeGuard":
+    def from_env(cls, total_budget_seconds: float) -> TimeGuard:
         budget = float(os.environ.get("SHELFSIGHT_TIME_BUDGET_SECONDS", str(total_budget_seconds)))
         return cls(total_budget_seconds=budget)
 

@@ -572,23 +572,23 @@ If small-object recall is much lower than medium/large, test higher `imgsz`, til
 
 ## Recommendations
 
-### Dima
+### Training
 
 - Retrain with targeted oversampling or augmentation for the bottom AP and bottom recall classes above.
 - Prioritize classes with `gt >= 5` first because single-instance classes are too noisy for reliable conclusions.
 - If rare classes dominate the bottom list, add selected synthetic examples or crop-paste examples for those exact SKUs.
 
-### Vlad
+### Post-processing
 
 - First post-processing experiment: run a confidence sweep and compare recall/FP growth on small objects.
 - If small recall is weak, test `imgsz=1536` or tiled inference before aggressive NMS changes.
 - If qualitative panels show duplicate boxes, tune NMS/WBF.
 
-### Katya
+### Output format
 
 - Verify that `predict.py` emits stable COCO `category_id`, not raw YOLO class indices.
 - Keep clipping boxes to image bounds and dropping zero-area boxes.
-- Check that image IDs in public/private prediction mode match organizer expectations.
+- Check that image IDs in prediction mode match the metadata.
 """
 
 

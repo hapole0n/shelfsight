@@ -13,10 +13,16 @@ SEEN = 0.25  # a product that is hidden more than this allows is not asked for, 
 
 
 def targets(boxes: np.ndarray, classes: np.ndarray, asked: np.ndarray, count: int, side: int):
-    """heat: goal of the heat map, size and weight: goal of the box in the cells near a centre, care: 0 where nothing is judged."""
+    """heat: goal of the heat map. size and weight: goal of the box in the cells near a centre.
+    care: 0 where nothing is judged.
+    """
     n = side // STRIDE
     heat = np.zeros((count, n, n), np.float32)
-    size, weight, care = np.zeros((4, n, n), np.float32), np.zeros((n, n), np.float32), np.ones((count, n, n), np.float32)
+    size, weight, care = (
+        np.zeros((4, n, n), np.float32),
+        np.zeros((n, n), np.float32),
+        np.ones((count, n, n), np.float32),
+    )
     ys, xs = np.mgrid[0:n, 0:n] + 0.5
     order = np.argsort(-(boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])) if len(boxes) else []
     for i in order:  # small products are written last, so they win
@@ -32,7 +38,9 @@ def targets(boxes: np.ndarray, classes: np.ndarray, asked: np.ndarray, count: in
         bell[iy, ix] = 1.0
         heat[classes[i]] = np.maximum(heat[classes[i]], bell)
         near = (np.abs(xs - ix - 0.5) <= 1.01) & (np.abs(ys - iy - 0.5) <= 1.01) & (bell > 0.15)
-        size[:, near] = np.stack([cx - xs[near], cy - ys[near], np.full(near.sum(), np.log(w)), np.full(near.sum(), np.log(h))])
+        size[:, near] = np.stack(
+            [cx - xs[near], cy - ys[near], np.full(near.sum(), np.log(w)), np.full(near.sum(), np.log(h))]
+        )
         weight[near] = bell[near]
     care = np.maximum(care, heat == 1.0)
     return heat, size, weight, care

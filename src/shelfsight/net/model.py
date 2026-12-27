@@ -42,7 +42,9 @@ def parameters(net: nn.Module) -> int:
     return sum(p.numel() for p in net.parameters())
 
 
-def decode(heat: torch.Tensor, size: torch.Tensor, threshold: float, limit: int) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+def decode(
+    heat: torch.Tensor, size: torch.Tensor, threshold: float, limit: int
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """One picture: boxes in pixels (x1, y1, x2, y2), scores, classes. A product is a local maximum of the heat map."""
     p = heat.sigmoid()
     peak = functional.max_pool2d(p[None], 3, 1, 1)[0]

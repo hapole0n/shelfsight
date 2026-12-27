@@ -5,7 +5,6 @@ import shlex
 from pathlib import Path
 from typing import Any
 
-
 CONFIG_ENV_VARS = {
     "imgsz": "SHELFSIGHT_IMGSZ",
     "conf": "SHELFSIGHT_CONF",

@@ -21,7 +21,7 @@ class ShelfOptions:
     """What can vary. Ranges are inclusive, one value is drawn per photo."""
 
     boards: tuple[int, int] = (4, 10)
-    turn: tuple[float, float] = (-0.22, 0.22)  # the camera looks from the side: relative change of the scale over the width
+    turn: tuple[float, float] = (-0.22, 0.22)  # camera from the side: change of the scale over the width
     roll: float = 1.5  # degrees
     gap: tuple[float, float] = (0.02, 0.16)  # chance of an empty place after a product
     overlap: tuple[float, float] = (0.0, 0.45)  # chance that a product is pushed over its neighbour
@@ -110,7 +110,9 @@ def _camera(rng, width: int, height: int, o: ShelfOptions) -> tuple[np.ndarray, 
 
 
 def _rack(rng, w: int, h: int, o: ShelfOptions):
-    panel = np.array([(226, 224, 216), (200, 204, 208), (150, 154, 160), (96, 92, 92), (196, 170, 134)][rng.integers(5)], float)
+    panel = np.array(
+        [(226, 224, 216), (200, 204, 208), (150, 154, 160), (96, 92, 92), (196, 170, 134)][rng.integers(5)], float
+    )
     rows = np.linspace(1.04, 0.82, 64)[:, None, None] * panel
     boards = int(rng.integers(o.boards[0], o.boards[1] + 1))
     pitch = h / (boards - rng.uniform(0.0, 0.7))
@@ -180,7 +182,14 @@ def _place(rack, d, owner, areas, placed, picture, left, top, kind, angle, board
     mask = np.asarray(picture.getchannel("A")) > 127
     rows = np.flatnonzero(mask.any(1))
     first, last = mask.argmax(1)[rows], mask.shape[1] - mask[:, ::-1].argmax(1)[rows]
-    outline = np.concatenate([np.column_stack([first, rows]), np.column_stack([last, rows]), np.column_stack([first, rows + 1]), np.column_stack([last, rows + 1])])
+    outline = np.concatenate(
+        [
+            np.column_stack([first, rows]),
+            np.column_stack([last, rows]),
+            np.column_stack([first, rows + 1]),
+            np.column_stack([last, rows + 1]),
+        ]
+    )
     outline = outline + np.array([left, top])
     h, w = owner.shape
     x0, y0, x1, y1 = max(0, left), max(0, top), min(w, left + picture.width), min(h, top + picture.height)
@@ -203,7 +212,10 @@ def _tags(rng, d, w, floor, edge) -> None:
         d.rectangle([x, floor + 1, x + tw, floor + 1 + th], fill=colour)
         if edge > 7:
             for k in range(3):
-                d.rectangle([x + tw * (0.1 + 0.17 * k), floor + 1 + th * 0.2, x + tw * (0.2 + 0.17 * k), floor + 1 + th * 0.75], fill=(20, 20, 24))
+                d.rectangle(
+                    [x + tw * (0.1 + 0.17 * k), floor + 1 + th * 0.2, x + tw * (0.2 + 0.17 * k), floor + 1 + th * 0.75],
+                    fill=(20, 20, 24),
+                )
             d.line([(x + tw * 0.66, floor + 1 + th * 0.35), (x + tw * 0.92, floor + 1 + th * 0.35)], fill=(90, 90, 90))
         x += tw + edge * rng.uniform(1.0, 9.0)
 

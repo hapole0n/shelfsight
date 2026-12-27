@@ -18,6 +18,7 @@ class Detection:
     score: float
     class_index: int
     class_name: str | None = None
+    cut: bool = False  # the box ends at the border of a tile, so the product may go on in the next one
 
 
 @dataclass(frozen=True)
@@ -33,7 +34,7 @@ class InferenceSettings:
     merge_iou: float = 0.70
 
     @classmethod
-    def from_env(cls) -> "InferenceSettings":
+    def from_env(cls) -> InferenceSettings:
         return cls(
             imgsz=int(os.environ.get("SHELFSIGHT_IMGSZ", "1024")),
             conf=float(os.environ.get("SHELFSIGHT_CONF", "0.01")),
@@ -60,7 +61,7 @@ class UltralyticsDetector:
             self.use_half = self.settings.half and self.device != "cpu"
 
     @classmethod
-    def from_default(cls, repo_root: Path) -> "UltralyticsDetector":
+    def from_default(cls, repo_root: Path) -> UltralyticsDetector:
         override = os.environ.get("SHELFSIGHT_MODEL")
         model_ref = (
             _resolve_override_model_reference(override, repo_root=repo_root)
@@ -70,17 +71,12 @@ class UltralyticsDetector:
         return cls(model_ref=model_ref)
 
     def predict(self, image_path: Path) -> list[Detection]:
-        from shelfsight.inference.ensemble import merge_same_class_detections
-        from shelfsight.inference.tiled_inference import predict_tiled, should_use_tiling
+        from shelfsight.inference.tiled_inference import predict_joined, settings_from_inference, should_use_tiling
 
         if self.settings.enable_tiling:
             with Image.open(image_path) as image:
-                width, height = image.size
-            if should_use_tiling(width, height, settings=self.settings):
-                return merge_same_class_detections(
-                    predict_tiled(detector=self, image_path=image_path, image_width=width, image_height=height),
-                    iou_threshold=self.settings.merge_iou,
-                )
+                if should_use_tiling(*image.size, settings=self.settings):
+                    return predict_joined(self, image.convert("RGB"), settings_from_inference(self.settings))
 
         return self.predict_source(image_path)
 

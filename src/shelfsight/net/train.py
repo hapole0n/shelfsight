@@ -71,7 +71,9 @@ def train(folder: Path, seconds: float, steps: int, photos: int = 3, rate: float
     while state["step"] < steps and time.monotonic() - begin < seconds:
         step = state["step"]
         for group in best.param_groups:
-            group["lr"] = rate * min(1.0, (step + 1) / 30) * (0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * step / steps)))
+            group["lr"] = (
+                rate * min(1.0, (step + 1) / 30) * (0.02 + 0.98 * 0.5 * (1 + math.cos(math.pi * step / steps)))
+            )
         picture, *goal = batch(step, photos)
         total, heat_loss, size_loss = loss(*net(picture), *goal)
         best.zero_grad(set_to_none=True)
@@ -94,13 +96,18 @@ def train(folder: Path, seconds: float, steps: int, photos: int = 3, rate: float
 
 def save_weights(net: TinyNet, path: Path) -> None:
     """Half precision in a plain numpy archive: small, and nothing in it can be executed."""
-    arrays = {k: v.numpy().astype(np.float16) if v.is_floating_point() else v.numpy() for k, v in net.state_dict().items()}
+    arrays = {
+        k: v.numpy().astype(np.float16) if v.is_floating_point() else v.numpy() for k, v in net.state_dict().items()
+    }
     np.savez_compressed(path, **arrays)
 
 
 def load_weights(path: Path) -> TinyNet:
     with np.load(path, allow_pickle=False) as archive:
-        state = {k: torch.from_numpy(archive[k].astype(np.float32) if archive[k].dtype == np.float16 else archive[k]) for k in archive.files}
+        state = {
+            k: torch.from_numpy(archive[k].astype(np.float32) if archive[k].dtype == np.float16 else archive[k])
+            for k in archive.files
+        }
     net = TinyNet(state["heat.weight"].shape[0])
     net.load_state_dict(state)
     return net.eval()

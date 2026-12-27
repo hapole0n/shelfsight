@@ -1,3 +1,5 @@
+"""A large photo is cut into tiles, every tile goes through the detector, the boxes come back to the photo."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -7,6 +9,9 @@ from typing import Protocol
 from PIL import Image
 
 from shelfsight.inference.detector import Detection
+from shelfsight.inference.ensemble import join_tiles
+
+BORDER = 4.0  # pixels: a box that ends so close to the border of a tile counts as cut
 
 
 @dataclass(frozen=True)
@@ -34,8 +39,7 @@ class Tile:
 
 
 class TileDetector(Protocol):
-    def predict_source(self, source: Image.Image) -> list[Detection]:
-        ...
+    def predict_source(self, source: Image.Image) -> list[Detection]: ...
 
 
 def should_use_tiling(width: int, height: int, settings=None) -> bool:
@@ -75,7 +79,9 @@ def generate_tiles(image_width: int, image_height: int, settings: TileSettings) 
     ]
 
 
-def offset_detection_to_image(detection: Detection, tile: Tile, image_width: int, image_height: int) -> Detection | None:
+def offset_detection_to_image(
+    detection: Detection, tile: Tile, image_width: int, image_height: int
+) -> Detection | None:
     x1, y1, x2, y2 = detection.xyxy
     clipped = _clip_xyxy(
         xyxy=(x1 + tile.left, y1 + tile.top, x2 + tile.left, y2 + tile.top),
@@ -89,7 +95,33 @@ def offset_detection_to_image(detection: Detection, tile: Tile, image_width: int
         score=detection.score,
         class_index=detection.class_index,
         class_name=detection.class_name,
+        cut=(
+            (tile.left > 0 and clipped[0] <= tile.left + BORDER)
+            or (tile.top > 0 and clipped[1] <= tile.top + BORDER)
+            or (tile.right < image_width and clipped[2] >= tile.right - BORDER)
+            or (tile.bottom < image_height and clipped[3] >= tile.bottom - BORDER)
+        ),
     )
+
+
+def predict_pieces(
+    detector: TileDetector, image: Image.Image, settings: TileSettings
+) -> list[tuple[Tile, list[Detection]]]:
+    """What every tile has found, in the coordinates of the photo, not joined."""
+    pieces = []
+    for tile in generate_tiles(image_width=image.width, image_height=image.height, settings=settings):
+        crop = image.crop((tile.left, tile.top, tile.right, tile.bottom))
+        moved = (
+            offset_detection_to_image(d, tile, image_width=image.width, image_height=image.height)
+            for d in detector.predict_source(crop)
+        )
+        pieces.append((tile, [d for d in moved if d is not None]))
+    return pieces
+
+
+def predict_joined(detector: TileDetector, image: Image.Image, settings: TileSettings) -> list[Detection]:
+    """The whole way: cut, look, join."""
+    return join_tiles(predict_pieces(detector, image, settings))
 
 
 def predict_tiled(
@@ -99,16 +131,11 @@ def predict_tiled(
     image_height: int,
 ) -> list[Detection]:
     settings = settings_from_inference(getattr(detector, "settings", None))
-    detections: list[Detection] = []
     with Image.open(image_path) as image:
-        rgb_image = image.convert("RGB")
-        for tile in generate_tiles(image_width=image_width, image_height=image_height, settings=settings):
-            crop = rgb_image.crop((tile.left, tile.top, tile.right, tile.bottom))
-            for detection in detector.predict_source(crop):
-                offset = offset_detection_to_image(detection, tile, image_width=image_width, image_height=image_height)
-                if offset is not None:
-                    detections.append(offset)
-    return detections
+        if image.size != (image_width, image_height):
+            raise ValueError(f"{image_path} is {image.size}, expected {(image_width, image_height)}")
+        pieces = predict_pieces(detector, image.convert("RGB"), settings)
+    return [d for _, detections in pieces for d in detections]
 
 
 def _step_size(tile_length: int, overlap_ratio: float) -> int:

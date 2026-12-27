@@ -1,12 +1,13 @@
 """Eight invented products. Names, labels and colours belong to no real brand.
 
-Some of them are alike on purpose: two bottles and two cans differ mainly in colour, the box and the bag have nearly the same width.
+Some of them are alike on purpose: two bottles and two cans differ mainly in colour, the box and the bag have nearly
+the same width.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache, lru_cache
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -38,7 +39,7 @@ PRODUCTS: tuple[Product, ...] = (
 )
 
 
-@lru_cache(maxsize=None)
+@cache
 def master(index: int, variant: int) -> Image.Image:
     """The product standing straight, RGBA, 360 px high, drawn at twice the size and reduced."""
     product = PRODUCTS[index]
@@ -71,12 +72,18 @@ def master(index: int, variant: int) -> Image.Image:
 def sprite(index: int, variant: int, height: int) -> Image.Image:
     source = master(index, variant)
     width = max(2, round(source.width * height / source.height))
-    return source.resize((width, height), Image.BILINEAR if height > 150 else Image.BOX if height < 40 else Image.HAMMING)
+    return source.resize(
+        (width, height), Image.BILINEAR if height > 150 else Image.BOX if height < 40 else Image.HAMMING
+    )
 
 
 def _accent(product: Product, variant: int) -> RGB:
     choices = (product.second, (255, 255, 255), (30, 32, 44), (120, 200, 214))
-    return choices[variant % len(choices)] if product.name != "Klunox" else ((38, 118, 200), (44, 150, 92), (196, 60, 74), (90, 90, 160))[variant % 4]
+    return (
+        choices[variant % len(choices)]
+        if product.name != "Klunox"
+        else ((38, 118, 200), (44, 150, 92), (196, 60, 74), (90, 90, 160))[variant % 4]
+    )
 
 
 def _name(d: ImageDraw.ImageDraw, box: tuple[float, float, float, float], text: str, fill: RGB) -> None:
@@ -118,7 +125,19 @@ def _can(m, d, w, h, p, accent, rng) -> None:
 
 
 def _carton(m, d, w, h, p, accent, rng) -> None:
-    m.polygon([(w * 0.10, 0), (w * 0.90, 0), (w * 0.90, h * 0.06), (w - 1, h * 0.20), (w - 1, h - 1), (0, h - 1), (0, h * 0.20), (w * 0.10, h * 0.06)], fill=255)
+    m.polygon(
+        [
+            (w * 0.10, 0),
+            (w * 0.90, 0),
+            (w * 0.90, h * 0.06),
+            (w - 1, h * 0.20),
+            (w - 1, h - 1),
+            (0, h - 1),
+            (0, h * 0.20),
+            (w * 0.10, h * 0.06),
+        ],
+        fill=255,
+    )
     d.rectangle([0, 0, w, h * 0.055], fill=(206, 212, 220))
     d.line([(0, h * 0.20), (w, h * 0.20)], fill=(170, 176, 186), width=4)
     d.rectangle([0, h * 0.62, w, h], fill=accent)
@@ -154,11 +173,15 @@ def _bag(m, d, w, h, p, accent, rng) -> None:
     xs = np.linspace(0, 1, 40)
     bulge = [(0.03 * np.cos(6.28 * y) + 0.03, y) for y in np.linspace(0, 1, 30)]
     top = [(x, 0.012 * (i % 2)) for i, x in enumerate(np.linspace(0.06, 0.94, 30))]
-    points = top + [(1 - x, y) for x, y in bulge] + [(1 - x, 1.0) for x in xs[2:-2]] + [(x, y) for x, y in reversed(bulge)]
+    points = (
+        top + [(1 - x, y) for x, y in bulge] + [(1 - x, 1.0) for x in xs[2:-2]] + [(x, y) for x, y in reversed(bulge)]
+    )
     m.polygon([(x * (w - 1), y * (h - 1)) for x, y in points], fill=255)
     d.rectangle([0, 0, w, h * 0.07], fill=tuple(int(c * 0.75) for c in p.colour))
     d.ellipse([w * 0.08, h * 0.18, w * 0.92, h * 0.52], fill=p.second)
     _name(d, (w * 0.14, h * 0.24, w * 0.86, h * 0.46), p.name, p.colour)
     for _ in range(14):
         cx, cy = w * rng.uniform(0.15, 0.85), h * rng.uniform(0.62, 0.88)
-        d.ellipse([cx - w * 0.08, cy - w * 0.06, cx + w * 0.08, cy + w * 0.06], fill=accent, outline=(90, 40, 30), width=4)
+        d.ellipse(
+            [cx - w * 0.08, cy - w * 0.06, cx + w * 0.08, cy + w * 0.06], fill=accent, outline=(90, 40, 30), width=4
+        )

@@ -20,8 +20,6 @@ Thumbs.db
 *.onnx
 *.engine
 predictions.json
-submissions/*.json
-!submissions/.gitkeep
 
 # Reports generated from private or local data
 reports/figures/
