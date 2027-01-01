@@ -2,7 +2,7 @@
 set -euo pipefail
 
 INPUT_PATH="${INPUT_PATH:-/tmp/shelfsight_sample_predictions.json}"
-OUTPUT_PATH="${OUTPUT_PATH:-submissions/predictions_filtered.json}"
+OUTPUT_PATH="${OUTPUT_PATH:-runs/predictions_filtered.json}"
 MIN_SCORE="${MIN_SCORE:-0.01}"
 MAX_PER_IMAGE="${MAX_PER_IMAGE:-300}"
 NMS_IOU="${NMS_IOU:-}"

@@ -5,7 +5,6 @@ import shlex
 from pathlib import Path
 from typing import Any
 
-
 CONFIG_ENV_VARS = {
     "imgsz": "SHELFSIGHT_IMGSZ",
     "conf": "SHELFSIGHT_CONF",
@@ -15,7 +14,6 @@ CONFIG_ENV_VARS = {
     "enable_tiling": "SHELFSIGHT_ENABLE_TILING",
     "tile_size": "SHELFSIGHT_TILE_SIZE",
     "tile_overlap": "SHELFSIGHT_TILE_OVERLAP",
-    "merge_iou": "SHELFSIGHT_MERGE_IOU",
 }
 
 

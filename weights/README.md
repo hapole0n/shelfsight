@@ -1,12 +1,14 @@
-# Model Weights
+# Weights for the YOLO command
 
-Competition-trained weights are intentionally not included in this public repository because they were trained on a dataset that is not redistributable.
-
-For a quick public demo, `predict.py` can fall back to `yolo11n.pt` from Ultralytics. For your own model, put a checkpoint outside git and run:
+`predict.py` reads `manifest.json` here. It names `yolo11n.pt`, which Ultralytics downloads by itself. For your own model
+put a checkpoint anywhere outside git and run
 
 ```bash
 SHELFSIGHT_MODEL=/path/to/best.pt SHELFSIGHT_TAXONOMY=/path/to/taxonomy.json \
-uv run python predict.py --input /path/to/images --output predictions.json
+uv run --extra yolo python predict.py --input /path/to/images --output predictions.json
 ```
 
-The `.gitignore` blocks `*.pt` files by default.
+Weights that were trained on the data of the competition are not published.
+
+The small network of this repository keeps its weights in `src/shelfsight/net/tiny.npz`. They were trained only on
+drawn shelves.

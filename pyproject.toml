@@ -1,28 +1,63 @@
-[project]
-name = "shelfsight-hackology2"
-version = "0.1.0"
-description = "ShelfSight product detector for Hackology II"
-requires-python = ">=3.11"
-dependencies = [
-    "huggingface-hub>=0.25",
-    "Pillow>=10.0",
-    "ultralytics>=8.3",
-    "pycocotools>=2.0.11",
-]
-
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[project]
+name = "shelfsight"
+version = "1.0.0"
+description = "Finds products and gaps on drawn shop shelves: tiles, joining of boxes, a small detector, measurements"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+authors = [{ name = "Dmytro Verheles" }, { name = "Oleh Kropyva", email = "mail@kropyva.com" }]
+keywords = ["object-detection", "retail", "synthetic-data", "computer-vision", "tiling", "coco"]
+dependencies = ["numpy>=1.26", "pillow>=10.1", "scipy>=1.11", "torch>=2.4"]
+
+[project.optional-dependencies]
+yolo = ["ultralytics>=8.3", "torchvision>=0.19", "huggingface-hub>=0.25", "pycocotools>=2.0.11", "pyyaml>=6"]
+pictures = ["matplotlib>=3.9"]
+
+[project.scripts]
+shelfsight = "shelfsight.cli:main"
+
+[project.urls]
+Repository = "https://github.com/hapole0n/shelfsight"
+"First version" = "https://github.com/dtecx/hackology2026-public"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "pycocotools>=2.0.11"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'", extra = "yolo" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/shelfsight"]
 
-[dependency-groups]
-dev = [
-    "pytest>=8.0",
-    "jupyter>=1.0",
-    "matplotlib>=3.9",
-]
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "LICENSE"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["tools/style"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "C4", "PT", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# modules of the first version keep their form
+"src/shelfsight/evaluation/{local_score,error_analysis,visualize_predictions}.py" = ["E501", "SIM", "B905"]
+"src/shelfsight/{data,training,utils}/*" = ["E501", "SIM"]
+"src/shelfsight/inference/image_ids.py" = ["E501", "SIM"]
+"scripts/*" = ["E501"]
+"notebooks/*" = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

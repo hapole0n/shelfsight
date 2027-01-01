@@ -12,7 +12,7 @@ class CategoryMapper:
     name_to_category_id: dict[str, int]
 
     @classmethod
-    def from_taxonomy(cls, taxonomy_path: Path) -> "CategoryMapper":
+    def from_taxonomy(cls, taxonomy_path: Path) -> CategoryMapper:
         if not taxonomy_path.exists():
             raise FileNotFoundError(f"Missing taxonomy file: {taxonomy_path}")
 

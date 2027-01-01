@@ -5,8 +5,8 @@ import json
 from PIL import Image
 
 from shelfsight.data.coco_to_yolo import convert_coco_to_yolo
-from shelfsight.data.prepare_datasets import prepare_training_datasets
 from shelfsight.data.make_splits import split_image_ids
+from shelfsight.data.prepare_datasets import prepare_training_datasets
 
 
 def test_split_keeps_single_image_category_in_train(tmp_path) -> None:

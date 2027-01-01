@@ -12,9 +12,10 @@ import io
 import json
 import logging
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 import yaml
 from PIL import Image
@@ -306,7 +307,7 @@ def resolve_class_specs(yolo_names: dict[int, str], taxonomy_path: Path) -> tupl
     if not taxonomy_path.exists():
         findings.append(
             "P0: taxonomy.json not found. Temporary local validation used YOLO indices as category IDs. "
-            "Katya must verify final predict.py category mapping."
+            "Check the category mapping of predict.py."
         )
         return [ClassSpec(idx, name, idx) for idx, name in yolo_names.items()], findings
 
