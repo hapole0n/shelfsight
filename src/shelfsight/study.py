@@ -1,5 +1,5 @@
-"""Every number of the README: one network with and without tiles, at two sizes of the photo, two ways of joining,
-a baseline without a network.
+"""The tables and charts of the README: one network with and without tiles, at two sizes of the photo, two ways of
+joining, a baseline without a network.
 
 The photos are drawn from seeds that the training never uses. The work can be stopped: every finished photo is a file.
 """
@@ -25,6 +25,7 @@ from shelfsight.inference.tiled_inference import TileSettings, predict_pieces
 from shelfsight.net.detector import TinyDetector
 from shelfsight.net.targets import SEEN
 from shelfsight.shelves import PRODUCTS, Shelf, make_shelf
+from shelfsight.shelves.scene import Item
 
 WIDTH, HEIGHT = 1536, 1024
 TEST_SEEDS, TUNE_SEEDS, SIZE_SEEDS = range(1, 41), range(101, 109), range(111, 117)
@@ -178,9 +179,23 @@ def score_variant(truths: list[Truth], rows: list[list], weights: np.ndarray) ->
     return result, drawn
 
 
+def cut_by_the_edge(item: Item, shelf: Shelf) -> bool:
+    """The product goes on outside the photo. The generator cuts its box there, so a side lies exactly on the edge."""
+    x1, y1, x2, y2 = item.box
+    return x1 <= 0 or y1 <= 0 or x2 >= shelf.image.width or y2 >= shelf.image.height
+
+
 def recall_by(shelves: list[Shelf], hits: list[np.ndarray], weights: np.ndarray) -> dict:
-    """Share of the products that are found, by size, by how much is hidden, by angle, by light, by blur."""
-    groups: dict[str, Callable] = {
+    """Share of the products that are found: whole ones against those that the edge of the photo cuts, then only the
+    whole ones by size, by how much is hidden, by angle, by light, by blur.
+
+    A cut product has a cut box, so it would pass for a small one. `cut_left_out` counts the cut ones of a group.
+    """
+    edge: dict[str, Callable] = {
+        "whole on the photo": lambda i, s: not cut_by_the_edge(i, s),
+        "cut by the edge of the photo": cut_by_the_edge,
+    }
+    whole: dict[str, Callable] = {
         "small, below 64 px": lambda i, s: _height(i) < 64,
         "medium, 64 to 112 px": lambda i, s: 64 <= _height(i) < 112,
         "large, 112 px and more": lambda i, s: _height(i) >= 112,
@@ -195,20 +210,25 @@ def recall_by(shelves: list[Shelf], hits: list[np.ndarray], weights: np.ndarray)
         "blurred photo, 0.9 px and more": lambda i, s: s.blur >= 0.9,
     }
     out = {}
-    for name, belongs in groups.items():
-        asked, found = np.zeros(len(shelves)), np.zeros(len(shelves))
+    for name, belongs in (edge | whole).items():
+        asked, found, left_out = np.zeros(len(shelves)), np.zeros(len(shelves)), 0
         for n, (shelf, hit) in enumerate(zip(shelves, hits, strict=True)):
             for k, item in enumerate(shelf.items):
-                if item.visible >= SEEN and belongs(item, shelf):
-                    asked[n] += 1
-                    found[n] += hit[k]
+                if item.visible < SEEN or not belongs(item, shelf):
+                    continue
+                if name in whole and cut_by_the_edge(item, shelf):
+                    left_out += 1
+                    continue
+                asked[n] += 1
+                found[n] += hit[k]
         with np.errstate(invalid="ignore", divide="ignore"):
             drawn = (weights @ found) / (weights @ asked)
         out[name] = {
             "products": int(asked.sum()),
+            "found": int(found.sum()),
             "recall": round(float(found.sum() / max(1, asked.sum())), 4),
             "interval": interval(drawn),
-        }
+        } | ({"cut_left_out": left_out} if name in whole else {})
     return out
 
 

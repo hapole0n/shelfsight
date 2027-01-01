@@ -1,6 +1,7 @@
 """Draws the films of the README: python tools/films.py banner tiles learning
 
-Every box in them comes from the network of this repository, nothing is placed by a person.
+The boxes of the products come from the network of this repository, the gaps from the rule in gaps.py. Nothing is placed
+by a person.
 WebP goes to docs/assets, the same film as mp4 to --mp4 FOLDER when it is given.
 """
 
@@ -136,7 +137,7 @@ def banner(detector: TinyDetector, folder: Path | None, seed: int = 26) -> None:
         ("tiles", "tiles for large photos"),
         ("chart", "a network of 187 000 numbers"),
         ("photos", "shelves drawn by code"),
-        ("computer", "built at Hackology II, Lublin"),
+        ("computer", "first version: Hackology II"),
     ]
     for i, (icon, text) in enumerate(facts):
         base.icon(icon, c.x + 10, c.b - 84 + 20 * i, 16)
@@ -178,8 +179,8 @@ def banner(detector: TinyDetector, folder: Path | None, seed: int = 26) -> None:
         s.text(c.x + 122, c.b - 23, "gaps", "ui")
         s.sunken(Box(c.x + 152, c.b - 26, 36, 21), o.BLACK)
         s.text(c.x + 182, c.b - 23, f"{empty:02d}", "monob", YELLOW, 14, "ra")
-        s.text(c.x + 204, c.b - 23, "all boxes come from the network", "ui", o.SHADOW)
-        s.taskbar([("shelf", "shelfsight"), ("camera", "shelf.avi")], "27.12.2026", active=1)
+        s.text(c.x + 204, c.b - 23, "boxes: the network, gaps: a rule", "ui", o.SHADOW)
+        s.taskbar([("shelf", "shelfsight"), ("camera", "shelf.avi")], "01.01.2027", active=1)
         frames.append(s.gotowa())
     print("banner", len(frames), "frames,", zapisz(frames, ASSETS / "banner.webp", ms, 52), "bytes")
     if folder:

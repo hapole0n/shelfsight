@@ -31,7 +31,6 @@ class InferenceSettings:
     enable_tiling: bool = False
     tile_size: int = 1024
     tile_overlap: float = 0.25
-    merge_iou: float = 0.70
 
     @classmethod
     def from_env(cls) -> InferenceSettings:
@@ -44,7 +43,6 @@ class InferenceSettings:
             enable_tiling=parse_optional_bool(os.environ.get("SHELFSIGHT_ENABLE_TILING")) or False,
             tile_size=int(os.environ.get("SHELFSIGHT_TILE_SIZE", "1024")),
             tile_overlap=float(os.environ.get("SHELFSIGHT_TILE_OVERLAP", "0.25")),
-            merge_iou=float(os.environ.get("SHELFSIGHT_MERGE_IOU", "0.70")),
         )
 
 

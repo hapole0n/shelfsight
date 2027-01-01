@@ -1,6 +1,18 @@
 from __future__ import annotations
 
-from shelfsight.inference.config import config_to_env, load_inference_config, parse_bool, parse_optional_bool
+from dataclasses import fields
+from pathlib import Path
+
+from shelfsight.inference.config import (
+    CONFIG_ENV_VARS,
+    config_to_env,
+    load_inference_config,
+    parse_bool,
+    parse_optional_bool,
+)
+from shelfsight.inference.detector import InferenceSettings
+
+SETTINGS = Path(__file__).resolve().parents[1] / "configs" / "inference_best.yaml"
 
 
 def test_load_inference_config_parses_simple_yaml_scalars(tmp_path) -> None:
@@ -37,3 +49,11 @@ def test_parse_bool_variants() -> None:
     assert not parse_bool("false")
     assert not parse_bool("0")
     assert parse_optional_bool("") is None
+
+
+def test_every_setting_of_the_file_reaches_the_detector(monkeypatch) -> None:
+    config = load_inference_config(SETTINGS)
+    assert set(config) == set(CONFIG_ENV_VARS) == {field.name for field in fields(InferenceSettings)}
+    for name, value in config_to_env(config).items():
+        monkeypatch.setenv(name, value)
+    assert InferenceSettings.from_env() == InferenceSettings(**config)

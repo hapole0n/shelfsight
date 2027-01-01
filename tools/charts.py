@@ -22,7 +22,16 @@ from wykres import CRUST, GRAY, NAVY, RED, TEAL, okno, plt  # noqa: E402
 from shelfsight.evaluation.ap import iou_matrix  # noqa: E402
 from shelfsight.net.detector import PRODUCT_HEIGHT  # noqa: E402
 from shelfsight.shelves import PRODUCTS, make_shelf  # noqa: E402
-from shelfsight.study import HEIGHT, MAIN, TEST_SEEDS, WIDTH, assign, found_of, truth_of  # noqa: E402
+from shelfsight.study import (  # noqa: E402
+    HEIGHT,
+    MAIN,
+    TEST_SEEDS,
+    WIDTH,
+    assign,
+    cut_by_the_edge,
+    found_of,
+    truth_of,
+)
 
 ASSETS = ROOT / "docs" / "assets"
 FONT = str(ROOT / "tools" / "style" / "fonts" / "LiberationSans-Bold.ttf")
@@ -77,15 +86,19 @@ def sizes(result: dict) -> None:
 
 
 def conditions(result: dict) -> None:
+    """Red: products cut by the edge of the photo. Blue: whole ones, everything below the heading is only about them."""
     rows = list(result["recall_by"].items())
-    fig, ax = plt.subplots(figsize=(9.2, 4.3))
+    fig, ax = plt.subplots(figsize=(9.2, 5.3))
     y, places, last = 0.0, [], None
-    groups = [0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 4, 4]
-    for (_, value), group in zip(rows, groups, strict=True):
-        y -= 1.0 if group == last else 1.6
+    groups = [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 5]
+    for (name, value), group in zip(rows, groups, strict=True):
+        y -= 1.0 if group == last else 2.7 if group == 1 else 1.6
+        if group == 1 != last:
+            heading = {"ha": "right", "va": "center", "fontweight": "bold", "transform": ax.get_yaxis_transform()}
+            ax.text(-0.016, y + 1.15, "only the whole ones:", **heading)
         last = group
         places.append(y)
-        colour = (NAVY, RED, TEAL, CRUST, "#7a3b96")[group]
+        colour = RED if name.startswith("cut") else NAVY
         ax.plot(value["interval"], [y, y], color=colour, lw=2.4, solid_capstyle="butt")
         ax.plot(value["recall"], y, "s", color=colour, ms=7)
         text = f"{100 * value['recall']:.1f} %   of {value['products']}"
@@ -142,10 +155,8 @@ def errors(result: dict, folder: Path) -> None:
         missed = set(np.flatnonzero(~truth.ignore)) - set(hit[hit >= 0])
         for k in missed:
             item = shelf.items[k]
-            at_border = item.box[0] <= 0 or item.box[1] <= 0 or item.box[2] >= WIDTH or item.box[3] >= HEIGHT
-            note = (
-                "cut by the photo" if at_border else "leaning" if item.angle else f"{100 * item.visible:.0f} % visible"
-            )
+            visible = f"{100 * item.visible:.0f} % visible"
+            note = "cut by the photo" if cut_by_the_edge(item, shelf) else "leaning" if item.angle else visible
             weight = item.visible * (item.box[3] - item.box[1]) / 300
             cases.append(
                 ("missed", weight, f"{PRODUCTS[item.category].name} missed, {note}", seed, None, np.array(item.box))

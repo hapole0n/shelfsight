@@ -66,9 +66,12 @@ def check(args: argparse.Namespace) -> None:
 
 
 def study(args: argparse.Namespace) -> None:
+    import torch
+
     from shelfsight.net.detector import WEIGHTS, TinyDetector
     from shelfsight.study import collect, evaluate
 
+    torch.set_num_threads(1)  # the seconds per photo are processor time, several threads would add up
     detector = TinyDetector(args.weights or WEIGHTS)
     done, total = collect(args.folder, args.seconds, detector, args.part, args.parts)
     print(f"{done} of {total} photos done")
@@ -117,7 +120,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--taxonomy", type=Path, required=True)
     p.set_defaults(run=check)
 
-    p = commands.add_parser("study", help="repeat the measurements of the README")
+    p = commands.add_parser("study", help="repeat the measurements behind the tables and charts")
     p.add_argument("--folder", type=Path, default=Path("runs/study"))
     p.add_argument("--seconds", type=float, default=1e9, help="stop after this time, the next call goes on")
     p.add_argument("--part", type=int, default=0, help="number of this part, with --parts, to work side by side")

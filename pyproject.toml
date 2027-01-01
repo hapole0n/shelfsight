@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "shelfsight"
 version = "1.0.0"
-description = "Finds products and gaps on drawn shop shelves: tiles, joining of boxes, a small detector, honest measurements"
+description = "Finds products and gaps on drawn shop shelves: tiles, joining of boxes, a small detector, measurements"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "AGPL-3.0-only"

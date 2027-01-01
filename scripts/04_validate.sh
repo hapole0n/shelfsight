@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ShelfSight local validation pipeline for Oleh.
+# ShelfSight local validation pipeline.
 #
 # Usage from repo root:
 #   WEIGHTS=runs/detect/train/weights/best.pt DATA=data/yolo_custom/data.yaml bash scripts/04_validate.sh
