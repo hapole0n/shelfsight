@@ -89,7 +89,7 @@ def test_border_of_the_photo_does_not_cut() -> None:
 
 
 def test_thirty_thousand_boxes_need_little_memory() -> None:
-    """A table of all pairs took 14 GB here and the process was killed."""
+    """A table of all pairs would need 14 GB here. An earlier version made such tables until the system stopped it."""
     rng = np.random.default_rng(1)
     corners = rng.uniform(0, 1500, (30_000, 2))
     many = [Detection((x, y, x + 60, y + 90), 0.1 + k / 1e5, k % 8) for k, (x, y) in enumerate(corners.tolist())]

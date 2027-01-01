@@ -1,10 +1,11 @@
 # Changelog
 
-## 1.0.0, 27 December 2026
+## 1.0.0, 1 January 2027
 
 - A generator of synthetic shelves with exact boxes, eight invented products, gaps, price tags, blur and light.
 - A detector without anchors with 186 892 parameters, trained on tiles that are drawn while it learns, on one processor thread.
 - A new way to join the boxes of the tiles. Products cut by the border of a tile are put together.
+- The photo is reduced first, until its usual product has the height that suits the network.
 - Gaps on a shelf, found from the boxes.
 - Average precision in numpy with intervals, a baseline that uses only colours, `shelfsight study` for every number.
 - Command line `shelfsight make | train | detect | check | study`.

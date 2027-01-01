@@ -280,6 +280,23 @@ def joining_alone(shelves: list[Shelf], overlap: float = 0.25) -> dict:
     return {"products": products, "boxes_in_tiles": pieces_count, "joined_as_before": old, "joined_now": new}
 
 
+def height_of_large(shelves: list[Shelf], rows: list[list], least: float = 150.0) -> dict:
+    """Height of the box divided by the true height, for free products of `least` pixels and more that have a box."""
+    ratios = []
+    for shelf, r in zip(shelves, rows, strict=True):
+        f = found_of(r, threshold=0.3)
+        middle = (f.boxes[:, :2] + f.boxes[:, 2:]) / 2
+        for item in shelf.items:
+            low, high = np.array(item.box[:2]), np.array(item.box[2:])
+            if high[1] - low[1] < least or item.visible < 0.95:
+                continue
+            here = (f.classes == item.category) & (np.abs(middle - (low + high) / 2) < 0.25 * (high - low)).all(1)
+            if here.any():
+                best = np.flatnonzero(here)[f.scores[here].argmax()]
+                ratios.append((f.boxes[best, 3] - f.boxes[best, 1]) / (high[1] - low[1]))
+    return {"products": len(ratios), "median_share_of_the_true_height": round(float(np.median(ratios)), 3)}
+
+
 def sweep(folder: Path) -> dict:
     """mAP on six other photos by the height of the usual product. PRODUCT_HEIGHT in detector.py comes from here."""
     truths = [truth_of(make_shelf(s, WIDTH, HEIGHT)) for s in SIZE_SEEDS]
@@ -349,6 +366,10 @@ def evaluate(folder: Path) -> dict:
         },
         "reduced_to": round(float(np.median([rows[s]["scale"] for s in TEST_SEEDS])), 3),
         "by_product_height": sweep(folder),
+        "boxes_of_products_over_150_px": {
+            name: height_of_large(shelves, [rows[s]["found"][name] for s in TEST_SEEDS])
+            for name in ("whole_full", MAIN)
+        },
         "joining_alone": joining_alone(shelves),
         "gaps_from_true_boxes": gap_score(shelves, [[i.box for i in s.items] for s in shelves]),
     }

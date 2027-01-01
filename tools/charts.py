@@ -29,7 +29,7 @@ FONT = str(ROOT / "tools" / "style" / "fonts" / "LiberationSans-Bold.ttf")
 NAMES = {
     "colour": "colours only, no network",
     "whole_256": "whole photo in one input of 256 px",
-    "tiles_full_new": "full size, tiles",
+    "tiles_full_new": "full size, tiles joined as now",
     "whole_full": "full size, one pass",
     "tiles_fit_old": "right size, tiles joined as in May",
     "tiles_fit_new": "right size, tiles joined as now",
@@ -72,7 +72,7 @@ def sizes(result: dict) -> None:
     ax.set(xlabel="height of the usual product in the picture that the network gets, px", ylim=(0, 1.03), xticks=x)
     ax.set_title("mAP by the size of the photo")
     ax.yaxis.set_major_formatter(lambda v, _: f"{100 * v:.0f} %")
-    ax.legend(loc="center right")
+    ax.legend(loc="lower right")
     okno(fig, ASSETS / "sizes.png", "right_size.csv", "chart", status=["6 other photos", "not part of the measurement"])
 
 
@@ -142,7 +142,10 @@ def errors(result: dict, folder: Path) -> None:
         missed = set(np.flatnonzero(~truth.ignore)) - set(hit[hit >= 0])
         for k in missed:
             item = shelf.items[k]
-            note = "leaning" if item.angle else f"{100 * item.visible:.0f} % visible"
+            at_border = item.box[0] <= 0 or item.box[1] <= 0 or item.box[2] >= WIDTH or item.box[3] >= HEIGHT
+            note = (
+                "cut by the photo" if at_border else "leaning" if item.angle else f"{100 * item.visible:.0f} % visible"
+            )
             weight = item.visible * (item.box[3] - item.box[1]) / 300
             cases.append(
                 ("missed", weight, f"{PRODUCTS[item.category].name} missed, {note}", seed, None, np.array(item.box))
