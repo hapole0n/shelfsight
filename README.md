@@ -165,7 +165,7 @@ Ideas for later: one more stage in the network, so that it sees more than 119 px
 
 ## About
 
-Hackology II, Lublin, weekend of 23 May 2026, with Dmytro Verheles. The team was larger, its other members are not named here. The commit of 26 May 2026 is Dmytro's public version, with his date and message, and his README of that day is in [docs/README_2026-05-26.md](docs/README_2026-05-26.md). Everything after it was written between 27 December 2026 and 1 January 2027, and the commits carry these dates.
+Hackology II, Lublin, weekend of 23 May 2026, with Dmytro Verheles, there were two of us in the team. The commit of 26 May 2026 is Dmytro's public version, with his date and message, and his README of that day is in [docs/README_2026-05-26.md](docs/README_2026-05-26.md). Everything after it was written between 27 December 2026 and 1 January 2027, and the commits carry these dates.
 
 The licence is AGPL-3.0, as in the first version, which chose it because of Ultralytics. Ultralytics itself is optional now. The names and labels of the products are invented. Fonts in `tools/style/fonts` are under the SIL Open Font License.
 
