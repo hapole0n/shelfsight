@@ -165,7 +165,7 @@ Pomysły na później: jeden stopień sieci więcej, żeby widziała więcej ni�
 
 ## O projekcie
 
-Hackology II, Lublin, weekend 23 maja 2026, razem z Dmytrem Verhelesem, zespół był dwuosobowy. Commit z 26 maja 2026 to publiczna wersja Dmytra, z jego datą i opisem, a jego README z tamtego dnia leży w [docs/README_2026-05-26.md](docs/README_2026-05-26.md). Wszystko, co jest po nim, powstało od 27 grudnia 2026 do 1 stycznia 2027 i commity mają te daty.
+Hackology II, Lublin, weekend 23 maja 2026, razem z Dmytrem Verhelesem, zespół był dwuosobowy. Moja część to pomysł, kod, prezentacja i wystąpienie. Commit z 26 maja 2026 to publiczna wersja Dmytra, z jego datą i opisem, a jego README z tamtego dnia leży w [docs/README_2026-05-26.md](docs/README_2026-05-26.md). Wszystko, co jest po nim, powstało od 27 grudnia 2026 do 1 stycznia 2027 i commity mają te daty.
 
 Licencja to AGPL-3.0, tak jak w pierwszej wersji, w której wybrano ją ze względu na Ultralytics. Sama biblioteka Ultralytics jest teraz dodatkiem. Nazwy i etykiety produktów są zmyślone. Czcionki w `tools/style/fonts` są na licencji SIL Open Font License.
 
